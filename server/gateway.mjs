@@ -5,7 +5,14 @@
 //   2. authorize() / provider.models() 请求前 await ensure() —— 把"等网关起来"
 //      藏进本来就要做的事里，用户点「重试」「重新获取模型」时自愈；
 //   3. keepAlive 定时器 —— 端口连续失联则重启我们自己拉起的进程。
-// 设计边界见 README「自动拉起与保活」：只管 loopback 地址；只杀自己 spawn 的进程。
+// 设计边界：只管 loopback 地址；只杀自己 spawn 的进程。
+//
+// 方案 A（2026-12-02）：保持 venv 自动拉起，对齐 Magpie 社区 daemon 模式：
+//   - 懒启动单例（pending 单飞），不阻塞插件加载；
+//   - 非 detached spawn + 保持子进程句柄引用 + PID 文件，避免孤儿进程；
+//   - 健康检查不只看 TCP，要 HTTP 探 /v1/models 确认是 muse2api；
+//   - 端口被别的程序占用时明确报错，不误判为"已在运行"；
+//   - baseUrl 从 options / magpie.option() / env 解析，改端口立即生效。
 
 import { spawn } from "node:child_process"
 import fs from "node:fs"
@@ -44,10 +51,19 @@ export function resolveGatewayConfig({ options, input, baseUrl } = {}) {
   }
   const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : "")
 
+  // baseUrl 解析顺序：显式入参 > 插件选项 > magpie.option() > env > 默认。
+  // 旧实现只看入参，导致 start() 不传参时永远盯默认 18610，改端口不生效。
+  const effectiveBase =
+    trimBase(baseUrl) ||
+    trimBase(str(opt.baseUrl)) ||
+    trimBase(str(optOf("baseUrl"))) ||
+    trimBase(str(process.env.MUSE2API_BASE_URL)) ||
+    "http://127.0.0.1:18610"
+
   let host = "127.0.0.1"
   let port = 18610
   try {
-    const u = new URL(trimBase(baseUrl) || "http://127.0.0.1:18610")
+    const u = new URL(effectiveBase)
     host = u.hostname
     if (u.port) port = Number(u.port)
   } catch {}
@@ -93,6 +109,27 @@ export function tcpOpen(host, port, timeoutMs = 800) {
     sock.once("error", () => done(false))
     sock.once("close", () => done(false))
   })
+}
+
+/**
+ * HTTP 探针：确认端口上跑的真是 muse2api，而不是别的程序占了端口。
+ * muse2api 的 /v1/models 无 key 时返回 401，有 key 返回 200；
+ * 别的 HTTP 服务通常返回 404/其他路径。只认 200/401/403 为 muse2api。
+ * 返回 "up" | "other" | "down"。
+ */
+export async function probeGateway(host, port, timeoutMs = 1500) {
+  if (!(await tcpOpen(host, port, 800))) return "down"
+  try {
+    const res = await fetch(`http://${host}:${port}/v1/models`, {
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    // 读掉 body 释放连接
+    try { await res.text() } catch {}
+    if (res.status === 200 || res.status === 401 || res.status === 403) return "up"
+    return "other"
+  } catch {
+    return "other"
+  }
 }
 
 /** 依次探测候选解释器：显式配置 > venv > PATH。返回绝对路径或裸命令名。 */
@@ -141,7 +178,7 @@ function keeperFor({ input, options, log, baseUrl }) {
 export function createGatewayKeeper({ input, options, log = () => {} } = {}) {
   return {
     ensure: (baseUrl, apiKey, opts) => keeperFor({ input, options, log, baseUrl }).ensure(baseUrl, apiKey, opts),
-    start: (baseUrl) => keeperFor({ input, options, log, baseUrl }).start(),
+    start: (baseUrl) => keeperFor({ input, options, log, baseUrl: baseUrl ?? options?.baseUrl }).start(),
     stop() {
       for (const k of keepers.values()) k.stop()
       keepers.clear()
@@ -157,7 +194,9 @@ function createKeeper({ cfg, key, options, log }) {
   let timer = null
   let pending = null // ensure 单飞：并发请求共享同一次启动
 
-  const file = path.join(cfg.dir, "data", "logs", "gateway-keepalive.log")
+  const logDir = path.join(cfg.dir, "data", "logs")
+  const file = path.join(logDir, "gateway-keepalive.log")
+  const pidFile = path.join(logDir, "gateway.pid")
   const append = (line) => {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -167,7 +206,18 @@ function createKeeper({ cfg, key, options, log }) {
   }
 
   async function ready() {
-    return tcpOpen(cfg.host, cfg.port)
+    return (await probeGateway(cfg.host, cfg.port)) === "up"
+  }
+
+  function writePid(pid) {
+    try {
+      fs.mkdirSync(logDir, { recursive: true })
+      fs.writeFileSync(pidFile, String(pid), "utf8")
+    } catch {}
+  }
+
+  function clearPid() {
+    try { fs.rmSync(pidFile, { force: true }) } catch {}
   }
 
   function spawnGateway() {
@@ -185,9 +235,11 @@ function createKeeper({ cfg, key, options, log }) {
     }
     const args = ["-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", String(cfg.port)]
     append(`starting: ${python} ${args.join(" ")} (cwd=${cfg.dir})`)
+    // 非 detached + 保持句柄引用：宿主退出时子进程不变成孤儿（对齐 agent-console 模式）。
+    // 不 unref()，让宿主事件循环持有它；保活定时器本身已 unref，不会钉住宿主退出。
     proc = spawn(python, args, {
       cwd: cfg.dir,
-      detached: true,
+      detached: false,
       stdio: ["ignore", fd, fd],
       windowsHide: true,
       env: { ...process.env, PYTHONUNBUFFERED: "1" },
@@ -195,10 +247,12 @@ function createKeeper({ cfg, key, options, log }) {
     proc.on("exit", (code, signal) => {
       append(`gateway exited code=${code} signal=${signal}`)
       proc = null
+      clearPid()
     })
-    // detached + stdio ignore 已经让它独立于宿主生命周期，这里再解除
-    // ChildProcess 句柄对事件循环的引用，宿主退出时不会被钉住。
-    if (typeof proc.unref === "function") proc.unref()
+    proc.on("error", (e) => {
+      append(`spawn error: ${e?.message ?? e}`)
+    })
+    writePid(proc.pid)
     append(`spawned pid=${proc.pid}`)
     return proc.pid
   }
@@ -223,17 +277,24 @@ function createKeeper({ cfg, key, options, log }) {
       append(`kill failed pid=${pid}: ${e?.message ?? e}`)
     }
     proc = null
+    clearPid()
   }
 
-  /** 幂等：端口已被占用（无论是谁起的）直接返回 up。 */
+  /** 幂等：端口已被 muse2api 占用直接返回 up；被别的程序占用则明确报错。 */
   async function ensure(baseUrlArg, _apiKey, { waitMs = cfg.startupWaitMs } = {}) {
     const host = cfg.host
     const port = cfg.port
     if (!cfg.enabled) return { state: "disabled" }
     if (!isLoopback(host)) return { state: "remote", host, port }
-    if (await ready()) {
+    const probe = await probeGateway(host, port)
+    if (probe === "up") {
       misses = 0
       return { state: "up", host, port }
+    }
+    if (probe === "other") {
+      throw new Error(
+        `端口 ${port} 已被其他程序占用（不是 muse2api）。请释放该端口，或在插件选项里把 baseUrl 改到别的端口。`,
+      )
     }
     if (pending) return pending
     pending = (async () => {

@@ -1,0 +1,215 @@
+{
+  "groups": [
+    {
+      "id": "auto",
+      "title": "自动已验",
+      "desc": "VM 上已跑通的自动 QA"
+    },
+    {
+      "id": "gateway",
+      "title": "网关自动拉起",
+      "desc": "Magpie 启动时自动拉起 muse2api"
+    },
+    {
+      "id": "login",
+      "title": "登录与对话",
+      "desc": "登录、模型列表、对话"
+    },
+    {
+      "id": "tools",
+      "title": "图片视频工具",
+      "desc": "真实生成验证"
+    },
+    {
+      "id": "fallback",
+      "title": "故障兜底",
+      "desc": "看门狗等兜底方案"
+    }
+  ],
+  "items": [
+    {
+      "auto": true,
+      "autoEvidence": "2026-12-02 VM 执行 bun test：88 pass / 1 fail（authorize 返回进度页地址与 callback，因 VM 无 Chrome/Edge/Chromium/Brave，Windows 有浏览器时应通过）。含 test/gateway.test.mjs 20 条网关单测 + test/gateway-integration.test.mjs 2 条集成测试（真实 spawn 子进程等到 HTTP 就绪、加载标记写入 gatewayDir）。",
+      "group": "auto",
+      "id": "auto-bun-test",
+      "title": "bun test 单元测试"
+    },
+    {
+      "auto": true,
+      "autoEvidence": "2026-12-02 VM 执行 bun run test/smoke.mjs：SMOKE OK，四条工具链（generate_image/image_status/generate_video/video_status）跑通，未配置时返回可操作 JSON 错误。修复后复跑仍 OK。",
+      "group": "auto",
+      "id": "auto-smoke",
+      "title": "端到端冒烟 test/smoke.mjs"
+    },
+    {
+      "auto": true,
+      "autoEvidence": "2026-12-02 Graphify extract --code-only：249 nodes / 506 edges / 13 communities，god nodes 含 buildBrowserLogin/authHeaders/Muse2ApiPlugin/buildTools",
+      "group": "auto",
+      "id": "auto-graph",
+      "title": "Graphify 代码图谱"
+    },
+    {
+      "cost": "免费，约 2 分钟",
+      "expected": [
+        "Magpie 启动后 60s 内 18610 端口开始监听",
+        "插件不报加载超时",
+        "keepalive.log 有完整启动链路"
+      ],
+      "group": "gateway",
+      "id": "m1-cold-start",
+      "manualReason": "native interaction — 需要真实 Windows 桌面 + Magpie 宿主启动时序，VM 无 Magpie/Windows 进程模型无法模拟",
+      "pre": "muse2api 未运行（netstat 确认 18610 无监听）；插件已安装；gatewayDir 指向真实 muse2api 目录",
+      "steps": [
+        "关闭 Magpie，杀掉所有 muse2api/uvicorn 进程，确认 18610 端口空闲",
+        "启动 Magpie，等待插件加载完成（观察是否出现 didn't load 20s 超时）",
+        "打开 muse2api 管理页 http://127.0.0.1:18610/ 或 curl /v1/models",
+        "检查 <网关目录>/data/logs/gateway-keepalive.log 是否有 starting/spawned/ready 记录"
+      ],
+      "title": "Magpie 冷启动自动拉起 muse2api"
+    },
+    {
+      "cost": "免费",
+      "expected": [
+        "无 20s 加载超时",
+        "marker 日志有本次启动的新行"
+      ],
+      "group": "gateway",
+      "id": "m2-load-marker",
+      "manualReason": "native interaction — 需读真实宿主日志与插件写入的文件",
+      "pre": "Magpie 可启动",
+      "steps": [
+        "重启 Magpie",
+        "查看 %LOCALAPPDATA%\\magpie\\logs\\app.log 是否有 muse2api didn't load 记录",
+        "查看 <网关目录>/data/logs/plugin-load-marker.log 是否新增一行 loaded pid=..."
+      ],
+      "title": "插件加载标记确认插件真执行"
+    },
+    {
+      "cost": "免费，约 2 分钟",
+      "expected": [
+        "90s 内端口恢复监听",
+        "对话/模型列表可用",
+        "日志记录重启成功"
+      ],
+      "group": "gateway",
+      "id": "m3-keepalive-restart",
+      "manualReason": "native interaction — 需真实杀进程并观察宿主定时器行为",
+      "pre": "muse2api 已由插件自动拉起并在运行",
+      "steps": [
+        "手动杀掉 uvicorn 进程（任务管理器结束 python）",
+        "等待 90 秒（30s 探针 x2 次失败 + 退避）",
+        "再次 curl /v1/models 或打开管理页",
+        "查看 gateway-keepalive.log 是否有 restart succeeded"
+      ],
+      "title": "网关崩溃后自动重启（保活）"
+    },
+    {
+      "cost": "免费",
+      "expected": [
+        "新端口监听",
+        "日志写在新目录",
+        "无双 keeper 冲突"
+      ],
+      "group": "gateway",
+      "id": "m4-custom-dir-port",
+      "manualReason": "account — 需用户真实目录与配置，agent 无法预知",
+      "pre": "muse2api 在非默认目录（如 D:\\muse2api），或 baseUrl 用非 18610 端口",
+      "steps": [
+        "在插件选项填 gatewayDir 与 baseUrl（非默认端口）",
+        "重启 Magpie",
+        "确认网关在新端口起来，且旧默认端口未被误拉起",
+        "检查日志路径是否跟随 gatewayDir"
+      ],
+      "title": "自定义 gatewayDir / 端口配置生效"
+    },
+    {
+      "cost": "免费",
+      "expected": [
+        "网关被自动拉起并登录成功，或失败信息可操作（非裸 ECONNREFUSED）"
+      ],
+      "group": "login",
+      "id": "m5-login-ensure",
+      "manualReason": "native interaction — 需在 Magpie UI 里点登录/刷新触发 ensure",
+      "pre": "muse2api 未运行",
+      "steps": [
+        "Magpie 里供应商 muse2api 点登录（填 baseUrl+apiKey）或刷新模型列表",
+        "观察是否自动拉起网关后继续校验 /v1/models",
+        "若拉起失败，错误信息是否带日志尾端"
+      ],
+      "title": "网关没起时点登录/刷新模型能自愈"
+    },
+    {
+      "cost": "免费",
+      "expected": [
+        "插件没跑起来时网关仍被看门狗拉起",
+        "约 50-60s 自愈"
+      ],
+      "group": "fallback",
+      "id": "m6-watchdog",
+      "manualReason": "native interaction — 需 Windows 计划任务 + 真实重启验证",
+      "pre": "已运行 scripts\\install-watchdog.ps1 注册计划任务",
+      "steps": [
+        "杀掉 muse2api，确认插件未加载（marker 无新行）",
+        "等待 60 秒（看门狗每分钟巡检）",
+        "curl /v1/models 确认端口恢复",
+        "查看 gateway-watchdog.log"
+      ],
+      "title": "外部看门狗兜底（插件没加载时）"
+    },
+    {
+      "cost": "消耗 1 次真实生成额度",
+      "expected": [
+        "拿到可打开的媒体链接",
+        "图片/视频内容与 prompt 大致相符"
+      ],
+      "group": "tools",
+      "id": "m7-real-gen",
+      "manualReason": "content + judgement — 需真实账号生成并人工判断结果可用",
+      "pre": "网关已起，muse.ai 账号 cookie 池有账号",
+      "steps": [
+        "在 Magpie 对话里让 agent 生成一张测试图（如雨夜霓虹街道）",
+        "跟随 image_status 拿到 /v1/media/ URL 并在浏览器打开",
+        "可选：生成一段 5s 视频并用 video_status 查到完成"
+      ],
+      "title": "真实图片/视频生成一例"
+    },
+    {
+      "cost": "免费",
+      "expected": [
+        "登录成功无超时（15 分钟内）",
+        "账号池有账号，对话可用"
+      ],
+      "group": "login",
+      "id": "m8-browser-login",
+      "manualReason": "account + native interaction — 需真实 muse.ai 账号登录与浏览器交互",
+      "pre": "插件选项已填 baseUrl+apiKey，机器有 Chrome/Edge",
+      "steps": [
+        "供应商 muse2api 点「muse.ai 网页登录」",
+        "在弹出的独立浏览器窗口登录 muse.ai",
+        "确认登录成功后账号出现在 muse2api /admin 账号列表",
+        "发一句对话验证 cookie 池可用"
+      ],
+      "title": "muse.ai 网页登录（Cookie 导入）"
+    },
+    {
+      "auto": true,
+      "autoEvidence": "2026-12-02 test/gateway-integration.test.mjs：用假 python 脚本模拟 uvicorn，ensure 真实 spawn 子进程并轮询到 /v1/models 返回 401（就绪），PID 文件与 keepalive 日志均落盘，pass。覆盖 m1 的 spawn+waitForReady 核心，剩余 Magpie 宿主启动时序仍需人工。",
+      "group": "auto",
+      "id": "auto-gateway-spawn",
+      "title": "网关真实 spawn 集成测试"
+    },
+    {
+      "auto": true,
+      "autoEvidence": "2026-12-02 test/gateway-integration.test.mjs：调用 Muse2ApiPlugin（gatewayDir=临时目录）后 plugin-load-marker.log 写入 loaded pid=...，pass。覆盖 m2 的标记写入核心，剩余 Magpie app.log 的 didn't load 检查仍需人工。",
+      "group": "auto",
+      "id": "auto-gateway-marker",
+      "title": "插件加载标记写入测试"
+    }
+  ],
+  "project": {
+    "name": "magpie-plugin-muse2api"
+  },
+  "storageKey": "magpie-plugin-muse2api-gateway-qa-v1",
+  "title": "magpie-plugin-muse2api 网关自动拉起 QA",
+  "version": "1.2.0"
+}
