@@ -29,7 +29,7 @@
   "items": [
     {
       "auto": true,
-      "autoEvidence": "2026-12-02 VM 执行 bun test：86 pass / 1 fail（authorize 返回进度页地址与 callback，因 VM 无 Chrome/Edge/Chromium/Brave，Windows 有浏览器时应通过）。新增 test/gateway.test.mjs 20 条网关单测全过：resolveGatewayConfig/isLoopback/findPython/tcpOpen/probeGateway/ensure 五组。",
+      "autoEvidence": "2026-12-02 VM 执行 bun test：88 pass / 1 fail（authorize 返回进度页地址与 callback，因 VM 无 Chrome/Edge/Chromium/Brave，Windows 有浏览器时应通过）。含 test/gateway.test.mjs 20 条网关单测 + test/gateway-integration.test.mjs 2 条集成测试（真实 spawn 子进程等到 HTTP 就绪、加载标记写入 gatewayDir）。",
       "group": "auto",
       "id": "auto-bun-test",
       "title": "bun test 单元测试"
@@ -190,6 +190,20 @@
         "发一句对话验证 cookie 池可用"
       ],
       "title": "muse.ai 网页登录（Cookie 导入）"
+    },
+    {
+      "auto": true,
+      "autoEvidence": "2026-12-02 test/gateway-integration.test.mjs：用假 python 脚本模拟 uvicorn，ensure 真实 spawn 子进程并轮询到 /v1/models 返回 401（就绪），PID 文件与 keepalive 日志均落盘，pass。覆盖 m1 的 spawn+waitForReady 核心，剩余 Magpie 宿主启动时序仍需人工。",
+      "group": "auto",
+      "id": "auto-gateway-spawn",
+      "title": "网关真实 spawn 集成测试"
+    },
+    {
+      "auto": true,
+      "autoEvidence": "2026-12-02 test/gateway-integration.test.mjs：调用 Muse2ApiPlugin（gatewayDir=临时目录）后 plugin-load-marker.log 写入 loaded pid=...，pass。覆盖 m2 的标记写入核心，剩余 Magpie app.log 的 didn't load 检查仍需人工。",
+      "group": "auto",
+      "id": "auto-gateway-marker",
+      "title": "插件加载标记写入测试"
     }
   ],
   "project": {
@@ -197,5 +211,5 @@
   },
   "storageKey": "magpie-plugin-muse2api-gateway-qa-v1",
   "title": "magpie-plugin-muse2api 网关自动拉起 QA",
-  "version": "1.1.0"
+  "version": "1.2.0"
 }

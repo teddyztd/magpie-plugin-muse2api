@@ -28,10 +28,11 @@ export const Muse2ApiPlugin = async (input, options) => {
       str(optOf("gatewayDir")) ||
       str(process.env.MUSE2API_GATEWAY_DIR) ||
       "E:\\github\\muse2api"
-    const markerDir = `${gatewayDir}\\data\\logs`
+    const { join } = await import("node:path")
+    const markerDir = join(gatewayDir, "data", "logs")
     mkdirSync(markerDir, { recursive: true })
     appendFileSync(
-      markerDir + "\\plugin-load-marker.log",
+      join(markerDir, "plugin-load-marker.log"),
       `${new Date().toISOString()} loaded pid=${process.pid} entry=${import.meta.url}\n`,
     )
   } catch {}
