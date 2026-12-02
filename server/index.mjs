@@ -1,6 +1,7 @@
 import { buildAuthHook, buildConfigHook, buildProviderHook } from "./provider.mjs"
 import { buildTools } from "./tools.mjs"
 import { createGatewayKeeper } from "./gateway.mjs"
+import { resolveConfig } from "./config.mjs"
 
 function makeLog(input) {
   return (level, message) => {
@@ -14,9 +15,20 @@ export const Muse2ApiPlugin = async (input, options) => {
   const log = makeLog(input)
 
   // 加载标记：确认 Magpie 是否真的执行到插件入口（诊断用，失败不影响加载）
+  // 路径跟随 gatewayDir 配置，不再写死 E:\github\muse2api。
   try {
     const { appendFileSync, mkdirSync } = await import("node:fs")
-    const markerDir = "E:\\github\\muse2api\\data\\logs"
+    const opt = options && typeof options === "object" ? options : {}
+    const optOf = (key) => {
+      try { return input?.magpie?.option?.(key) } catch { return undefined }
+    }
+    const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : "")
+    const gatewayDir =
+      str(opt.gatewayDir) ||
+      str(optOf("gatewayDir")) ||
+      str(process.env.MUSE2API_GATEWAY_DIR) ||
+      "E:\\github\\muse2api"
+    const markerDir = `${gatewayDir}\\data\\logs`
     mkdirSync(markerDir, { recursive: true })
     appendFileSync(
       markerDir + "\\plugin-load-marker.log",
@@ -29,7 +41,9 @@ export const Muse2ApiPlugin = async (input, options) => {
   let gateway = null
   try {
     gateway = createGatewayKeeper({ input, options, log })
-    gateway.start()
+    // 显式把解析后的 baseUrl 传给 start()，否则改端口时仍盯默认 18610。
+    const { baseUrl } = resolveConfig({ input, options })
+    gateway.start(baseUrl || undefined)
   } catch (e) {
     log("warn", `网关守护初始化失败：${e?.message ?? e}`)
   }

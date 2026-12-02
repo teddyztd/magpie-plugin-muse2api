@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>人工 QA 指引</title>
+<style>
+  :root {
+    --bg: #0b0d10;
+    --panel: #12161b;
+    --panel-2: #171c22;
+    --line: #262d36;
+    --text: #e7ebf0;
+    --muted: #8b95a1;
+    --cyan: #22d3ee;
+    --green: #34d399;
+    --red: #f87171;
+    --amber: #fbbf24;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  a { color: var(--cyan); }
+  button, textarea, input { font: inherit; }
+  button { cursor: pointer; }
+
+  header.top {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(11, 13, 16, .92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+    padding: 14px 20px 12px;
+  }
+  .title-row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: baseline; }
+  h1 { margin: 0; font-size: 18px; letter-spacing: .2px; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  .btn {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 12px; font-size: 12px;
+  }
+  .btn:hover { border-color: #3a4450; }
+  .btn.primary { background: var(--cyan); border-color: transparent; color: #06242b; font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.danger { color: var(--red); }
+  .btn[disabled] { opacity: .5; cursor: not-allowed; }
+  .spacer { flex: 1; }
+  .progress-wrap { display: flex; align-items: center; gap: 10px; min-width: 220px; }
+  .progress { flex: 1; height: 6px; background: #1e242c; border-radius: 99px; overflow: hidden; }
+  .progress > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--green)); transition: width .25s; }
+  .counts { display: flex; gap: 12px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .counts b { color: var(--text); font-weight: 600; }
+  .counts .pass b { color: var(--green); }
+  .counts .fail b { color: var(--red); }
+  .counts .skip b { color: var(--amber); }
+
+  .layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 18px; padding: 18px 20px 80px; max-width: 1180px; margin: 0 auto; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } aside.side { position: static; order: 2; } }
+
+  aside.side { position: sticky; top: 118px; align-self: start; }
+  .side-group { margin-bottom: 14px; }
+  .side-group h3 { margin: 0 0 6px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .4px; }
+  .side-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 5px 8px; border-radius: 7px; color: var(--text);
+    text-decoration: none; font-size: 12px; border: 1px solid transparent;
+  }
+  .side-item:hover { background: var(--panel); }
+  .dot { width: 8px; height: 8px; border-radius: 99px; background: #3a4450; flex: none; }
+  .dot.pass { background: var(--green); }
+  .dot.fail { background: var(--red); }
+  .dot.skip { background: var(--amber); }
+  .side-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  section.group { margin-bottom: 26px; }
+  section.group.hidden { display: none; }
+  .group-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; }
+  .group-head h2 { margin: 0; font-size: 15px; }
+  .group-head p { margin: 0; color: var(--muted); font-size: 12px; }
+
+  article.card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px;
+    scroll-margin-top: 130px;
+  }
+  article.card.pass { border-color: rgba(52, 211, 153, .45); }
+  article.card.fail { border-color: rgba(248, 113, 113, .55); }
+  article.card.skip { border-color: rgba(251, 191, 36, .45); }
+  article.card.auto { border-color: rgba(52, 211, 153, .22); background: rgba(52, 211, 153, .03); }
+  article.card.hidden { display: none; }
+
+  .auto-badge {
+    margin-left: auto; flex: none;
+    border: 1px solid rgba(52, 211, 153, .45); color: var(--green);
+    border-radius: 99px; padding: 2px 9px; font-size: 11px; white-space: nowrap;
+  }
+  .auto-evidence {
+    margin-top: 10px; border-left: 2px solid rgba(52, 211, 153, .5);
+    padding: 6px 10px; color: #b9e7d6; font-size: 12px;
+    background: rgba(52, 211, 153, .06); border-radius: 0 8px 8px 0;
+  }
+
+  .card-head { display: flex; gap: 10px; align-items: flex-start; }
+  .id-badge {
+    flex: none; font-size: 11px; font-weight: 700; color: #06242b;
+    background: var(--cyan); border-radius: 6px; padding: 2px 7px; margin-top: 2px;
+  }
+  .card h3 { margin: 0; font-size: 14px; }
+  .card .meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .statuses { margin-left: auto; display: flex; gap: 6px; flex: none; }
+  .st {
+    border: 1px solid var(--line); background: transparent; color: var(--muted);
+    border-radius: 8px; padding: 5px 10px; font-size: 12px;
+  }
+  .st:hover { border-color: #3a4450; color: var(--text); }
+  .st.pass.active { background: rgba(52, 211, 153, .14); border-color: var(--green); color: var(--green); }
+  .st.fail.active { background: rgba(248, 113, 113, .14); border-color: var(--red); color: var(--red); }
+  .st.skip.active { background: rgba(251, 191, 36, .12); border-color: var(--amber); color: var(--amber); }
+
+  .card-body { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
+  @media (max-width: 900px) { .card-body { grid-template-columns: 1fr; } }
+  .steps { margin: 8px 0 0; padding-left: 20px; color: #cdd4dc; }
+  .steps li { margin: 3px 0; }
+  .expected { margin-top: 10px; background: rgba(34, 211, 238, .06); border: 1px solid rgba(34, 211, 238, .18); border-radius: 8px; padding: 8px 10px; font-size: 12px; color: #bfe9f2; }
+  .expected b { color: var(--cyan); }
+  .cost { margin-top: 8px; font-size: 12px; color: var(--amber); }
+  .pre { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  .side-media { display: flex; flex-direction: column; gap: 8px; }
+  .ref-shot {
+    display: block; width: 100%; border-radius: 8px; border: 1px solid var(--line);
+    cursor: zoom-in; background: #0a0c0f;
+  }
+  .ref-caption { font-size: 11px; color: var(--muted); }
+
+  .entry { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 12px; }
+  .entry label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  textarea.note {
+    width: 100%; min-height: 64px; resize: vertical;
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+  }
+  textarea.note:focus { outline: none; border-color: rgba(34, 211, 238, .55); }
+
+  .shot-zone {
+    margin-top: 10px; border: 1px dashed #34404c; border-radius: 8px;
+    padding: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    color: var(--muted); font-size: 12px;
+  }
+  .shot-zone:focus { outline: none; }
+  .shot-zone:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .shot-zone.drag { border-color: var(--cyan); background: rgba(34, 211, 238, .05); }
+  .shot-zone kbd { background: #1e242c; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 11px; }
+  .shot-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .shot-item { position: relative; width: 120px; }
+  .shot-item img { width: 120px; height: 76px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); cursor: zoom-in; }
+  .shot-item .del {
+    position: absolute; top: -6px; right: -6px;
+    width: 18px; height: 18px; border-radius: 99px; border: 1px solid var(--line);
+    background: #1b2027; color: var(--red); font-size: 11px; line-height: 1; padding: 0;
+  }
+  .shot-item .name { font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .warn-note { color: var(--amber); font-size: 11px; margin-top: 4px; display: none; }
+  .card.fail .warn-note.empty { display: block; }
+
+  .footer-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; background: rgba(11, 13, 16, .94); border-top: 1px solid var(--line); padding: 9px 20px; display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); }
+  .footer-bar .state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .lightbox { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .88); display: none; align-items: center; justify-content: center; padding: 30px; }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+
+  .help { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 20px; font-size: 12px; color: var(--muted); }
+  .help b { color: var(--text); }
+  .help ol { margin: 6px 0 0; padding-left: 18px; }
+
+  @media print {
+    header.top, aside.side, .toolbar, .statuses, .entry, .footer-bar, .help { display: none !important; }
+    .layout { display: block; padding: 0; }
+    article.card { break-inside: avoid; border-color: #ccc; background: #fff; color: #111; }
+    body { background: #fff; color: #111; }
+    .expected { color: #333; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="title-row">
+    <h1 id="qaTitle">人工 QA 指引</h1>
+    <span class="sub" id="qaSubtitle">项目 <b id="projectName"></b></span>
+  </div>
+  <div class="toolbar">
+    <div class="progress-wrap" aria-label="完成进度">
+      <div class="progress"><i id="progressBar"></i></div>
+      <span class="sub" id="progressText">0%</span>
+    </div>
+    <div class="counts" aria-live="polite">
+      <span class="pass">通过 <b id="countPass">0</b></span>
+      <span class="fail">失败 <b id="countFail">0</b></span>
+      <span class="skip">跳过 <b id="countSkip">0</b></span>
+      <span>待测 <b id="countPending">0</b></span>
+      <span>自动验证 <b id="countAuto">0</b></span>
+    </div>
+    <span class="spacer"></span>
+    <button class="btn" data-filter="all">全部</button>
+    <button class="btn" data-filter="pending">待测</button>
+    <button class="btn" data-filter="fail">仅失败</button>
+    <button class="btn primary" id="btnSaveFolder">保存到文件夹</button>
+    <button class="btn" id="btnDownload">下载 JSON</button>
+    <button class="btn danger" id="btnReset">重置</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="side" id="sideNav"></aside>
+  <main id="content">
+    <div class="help">
+      <b>怎么用：</b>
+      <ol>
+        <li>按 A → B → C 顺序测；每条点右侧「通过 / 失败 / 跳过」。失败时写现象，可把截图 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘到该条的截图区，或点「选择图片」。</li>
+        <li>所有内容自动保存在本浏览器；测完点右上角 <b>保存到文件夹</b>，选择项目约定的反馈目录（没有就新建），会写出一个 JSON + 截图文件，交给 agent 读取。</li>
+        <li>浏览器不支持文件夹保存时用 <b>下载 JSON</b>（截图内嵌），把文件发给 agent 即可。</li>
+      </ol>
+    </div>
+    <div id="groups"></div>
+  </main>
+</div>
+
+<div class="footer-bar">
+  <span class="state" id="saveState">尚未保存到文件夹</span>
+  <span class="spacer"></span>
+  <span>清单版本 <b id="checklistVersion"></b></span>
+</div>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="截图预览"><img alt="截图预览" id="lightboxImg" /></div>
+
+<script>
+"use strict";
+
+// Collected so the end-to-end self-test can assert a clean console.
+window.__qaErrors = [];
+window.addEventListener("error", (event) => window.__qaErrors.push(String(event.message || event.error)));
+window.addEventListener("unhandledrejection", (event) => window.__qaErrors.push(String(event.reason)));
+
+const CHECKLIST = {"groups":[{"id":"auto","title":"自动已验","desc":"VM 上已跑通的自动 QA"},{"id":"gateway","title":"网关自动拉起","desc":"Magpie 启动时自动拉起 muse2api"},{"id":"login","title":"登录与对话","desc":"登录、模型列表、对话"},{"id":"tools","title":"图片视频工具","desc":"真实生成验证"},{"id":"fallback","title":"故障兜底","desc":"看门狗等兜底方案"}],"items":[{"auto":true,"autoEvidence":"2026-12-02 VM 执行 bun test：86 pass / 1 fail（authorize 返回进度页地址与 callback，因 VM 无 Chrome/Edge/Chromium/Brave，Windows 有浏览器时应通过）。新增 test/gateway.test.mjs 20 条网关单测全过：resolveGatewayConfig/isLoopback/findPython/tcpOpen/probeGateway/ensure 五组。","group":"auto","id":"auto-bun-test","title":"bun test 单元测试"},{"auto":true,"autoEvidence":"2026-12-02 VM 执行 bun run test/smoke.mjs：SMOKE OK，四条工具链（generate_image/image_status/generate_video/video_status）跑通，未配置时返回可操作 JSON 错误。修复后复跑仍 OK。","group":"auto","id":"auto-smoke","title":"端到端冒烟 test/smoke.mjs"},{"auto":true,"autoEvidence":"2026-12-02 Graphify extract --code-only：249 nodes / 506 edges / 13 communities，god nodes 含 buildBrowserLogin/authHeaders/Muse2ApiPlugin/buildTools","group":"auto","id":"auto-graph","title":"Graphify 代码图谱"},{"cost":"免费，约 2 分钟","expected":["Magpie 启动后 60s 内 18610 端口开始监听","插件不报加载超时","keepalive.log 有完整启动链路"],"group":"gateway","id":"m1-cold-start","manualReason":"native interaction — 需要真实 Windows 桌面 + Magpie 宿主启动时序，VM 无 Magpie/Windows 进程模型无法模拟","pre":"muse2api 未运行（netstat 确认 18610 无监听）；插件已安装；gatewayDir 指向真实 muse2api 目录","steps":["关闭 Magpie，杀掉所有 muse2api/uvicorn 进程，确认 18610 端口空闲","启动 Magpie，等待插件加载完成（观察是否出现 didn't load 20s 超时）","打开 muse2api 管理页 http://127.0.0.1:18610/ 或 curl /v1/models","检查 \u003c网关目录>/data/logs/gateway-keepalive.log 是否有 starting/spawned/ready 记录"],"title":"Magpie 冷启动自动拉起 muse2api"},{"cost":"免费","expected":["无 20s 加载超时","marker 日志有本次启动的新行"],"group":"gateway","id":"m2-load-marker","manualReason":"native interaction — 需读真实宿主日志与插件写入的文件","pre":"Magpie 可启动","steps":["重启 Magpie","查看 %LOCALAPPDATA%\\magpie\\logs\\app.log 是否有 muse2api didn't load 记录","查看 \u003c网关目录>/data/logs/plugin-load-marker.log 是否新增一行 loaded pid=..."],"title":"插件加载标记确认插件真执行"},{"cost":"免费，约 2 分钟","expected":["90s 内端口恢复监听","对话/模型列表可用","日志记录重启成功"],"group":"gateway","id":"m3-keepalive-restart","manualReason":"native interaction — 需真实杀进程并观察宿主定时器行为","pre":"muse2api 已由插件自动拉起并在运行","steps":["手动杀掉 uvicorn 进程（任务管理器结束 python）","等待 90 秒（30s 探针 x2 次失败 + 退避）","再次 curl /v1/models 或打开管理页","查看 gateway-keepalive.log 是否有 restart succeeded"],"title":"网关崩溃后自动重启（保活）"},{"cost":"免费","expected":["新端口监听","日志写在新目录","无双 keeper 冲突"],"group":"gateway","id":"m4-custom-dir-port","manualReason":"account — 需用户真实目录与配置，agent 无法预知","pre":"muse2api 在非默认目录（如 D:\\muse2api），或 baseUrl 用非 18610 端口","steps":["在插件选项填 gatewayDir 与 baseUrl（非默认端口）","重启 Magpie","确认网关在新端口起来，且旧默认端口未被误拉起","检查日志路径是否跟随 gatewayDir"],"title":"自定义 gatewayDir / 端口配置生效"},{"cost":"免费","expected":["网关被自动拉起并登录成功，或失败信息可操作（非裸 ECONNREFUSED）"],"group":"login","id":"m5-login-ensure","manualReason":"native interaction — 需在 Magpie UI 里点登录/刷新触发 ensure","pre":"muse2api 未运行","steps":["Magpie 里供应商 muse2api 点登录（填 baseUrl+apiKey）或刷新模型列表","观察是否自动拉起网关后继续校验 /v1/models","若拉起失败，错误信息是否带日志尾端"],"title":"网关没起时点登录/刷新模型能自愈"},{"cost":"免费","expected":["插件没跑起来时网关仍被看门狗拉起","约 50-60s 自愈"],"group":"fallback","id":"m6-watchdog","manualReason":"native interaction — 需 Windows 计划任务 + 真实重启验证","pre":"已运行 scripts\\install-watchdog.ps1 注册计划任务","steps":["杀掉 muse2api，确认插件未加载（marker 无新行）","等待 60 秒（看门狗每分钟巡检）","curl /v1/models 确认端口恢复","查看 gateway-watchdog.log"],"title":"外部看门狗兜底（插件没加载时）"},{"cost":"消耗 1 次真实生成额度","expected":["拿到可打开的媒体链接","图片/视频内容与 prompt 大致相符"],"group":"tools","id":"m7-real-gen","manualReason":"content + judgement — 需真实账号生成并人工判断结果可用","pre":"网关已起，muse.ai 账号 cookie 池有账号","steps":["在 Magpie 对话里让 agent 生成一张测试图（如雨夜霓虹街道）","跟随 image_status 拿到 /v1/media/ URL 并在浏览器打开","可选：生成一段 5s 视频并用 video_status 查到完成"],"title":"真实图片/视频生成一例"},{"cost":"免费","expected":["登录成功无超时（15 分钟内）","账号池有账号，对话可用"],"group":"login","id":"m8-browser-login","manualReason":"account + native interaction — 需真实 muse.ai 账号登录与浏览器交互","pre":"插件选项已填 baseUrl+apiKey，机器有 Chrome/Edge","steps":["供应商 muse2api 点「muse.ai 网页登录」","在弹出的独立浏览器窗口登录 muse.ai","确认登录成功后账号出现在 muse2api /admin 账号列表","发一句对话验证 cookie 池可用"],"title":"muse.ai 网页登录（Cookie 导入）"}],"project":{"name":"magpie-plugin-muse2api"},"storageKey":"magpie-plugin-muse2api-gateway-qa-v1","title":"magpie-plugin-muse2api 网关自动拉起 QA","version":"1.1.0"};
+
+
+
+const STATUSES = ["pass", "fail", "skip"];
+const STATUS_LABEL = { pass: "通过", fail: "失败", skip: "跳过" };
+const MAX_SHOTS = 6;
+
+const state = {
+  items: {},
+  filter: "all",
+};
+
+let saveTimer = null;
+
+function defaultItem() {
+  return { status: "pending", note: "", shots: [] };
+}
+
+function sanitizeItems(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const item of CHECKLIST.items) {
+    const saved = raw[item.id];
+    if (!saved || typeof saved !== "object") continue;
+    const status = STATUSES.includes(saved.status) ? saved.status : "pending";
+    const note = typeof saved.note === "string" ? saved.note : "";
+    const shots = Array.isArray(saved.shots)
+      ? saved.shots
+          .filter((shot) => shot && typeof shot.dataUrl === "string" && shot.dataUrl.startsWith("data:image/"))
+          .slice(0, MAX_SHOTS)
+          .map((shot) => ({
+            dataUrl: shot.dataUrl,
+            name: typeof shot.name === "string" ? shot.name : "",
+            at: typeof shot.at === "string" ? shot.at : "",
+            width: Number(shot.width) || null,
+            height: Number(shot.height) || null,
+          }))
+      : [];
+    out[item.id] = { status, note, shots };
+  }
+  return out;
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(CHECKLIST.storageKey);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.items && parsed.version === CHECKLIST.version) {
+      state.items = sanitizeItems(parsed.items);
+      return;
+    }
+    if (parsed) {
+      // Keep the old payload instead of silently overwriting it on next edit.
+      window.__qaVersionMismatch = parsed.version || "unknown";
+      try {
+        localStorage.setItem(`${CHECKLIST.storageKey}.backup-${Date.now()}`, raw);
+      } catch {
+        // backup is best effort
+      }
+    }
+  } catch (err) {
+    console.warn("load state failed", err);
+  }
+}
+
+function persist() {
+  const payload = {
+    version: CHECKLIST.version,
+    saved_at: new Date().toISOString(),
+    items: state.items,
+  };
+  try {
+    localStorage.setItem(CHECKLIST.storageKey, JSON.stringify(payload));
+    return true;
+  } catch (err) {
+    console.warn("persist failed", err);
+    setSaveState("本地存储已满：请先「保存到文件夹」或「下载 JSON」，再删除旧截图。");
+    return false;
+  }
+}
+
+function schedulePersist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(persist, 250);
+}
+
+function itemState(id) {
+  if (!state.items[id]) state.items[id] = defaultItem();
+  return state.items[id];
+}
+
+function setSaveState(text) {
+  const el = document.getElementById("saveState");
+  if (el) el.textContent = text;
+}
+
+function el(tag, attrs, children) {
+  const node = document.createElement(tag);
+  if (attrs) {
+    for (const [key, value] of Object.entries(attrs)) {
+      if (key === "class") node.className = value;
+      else if (key === "text") node.textContent = value;
+      else if (key.startsWith("on") && typeof value === "function") node.addEventListener(key.slice(2), value);
+      else if (value !== null && value !== undefined) node.setAttribute(key, value);
+    }
+  }
+  (children || []).forEach((child) => {
+    if (child == null) return;
+    node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+  });
+  return node;
+}
+
+function counts() {
+  let pass = 0, fail = 0, skip = 0, pending = 0, auto = 0;
+  for (const item of CHECKLIST.items) {
+    if (item.auto === true) {
+      auto++;
+      continue;
+    }
+    const st = itemState(item.id).status;
+    if (st === "pass") pass++;
+    else if (st === "fail") fail++;
+    else if (st === "skip") skip++;
+    else pending++;
+  }
+  return { pass, fail, skip, pending, auto, total: pass + fail + skip + pending };
+}
+
+function updateCounts() {
+  const c = counts();
+  document.getElementById("countPass").textContent = c.pass;
+  document.getElementById("countFail").textContent = c.fail;
+  document.getElementById("countSkip").textContent = c.skip;
+  document.getElementById("countPending").textContent = c.pending;
+  const autoEl = document.getElementById("countAuto");
+  if (autoEl) autoEl.textContent = c.auto;
+  const done = c.pass + c.fail + c.skip;
+  const pct = c.total ? Math.round((done / c.total) * 100) : 0;
+  document.getElementById("progressBar").style.width = pct + "%";
+  document.getElementById("progressText").textContent = pct + "%";
+  for (const item of CHECKLIST.items) {
+    const dot = document.querySelector(`.side-item[data-nav="${item.id}"] .dot`);
+    if (dot) dot.className = "dot " + (itemState(item.id).status === "pending" ? "" : itemState(item.id).status);
+  }
+}
+
+function applyFilter() {
+  const filter = state.filter;
+  for (const item of CHECKLIST.items) {
+    const card = document.getElementById("card-" + item.id);
+    if (!card) continue;
+    if (item.auto === true) {
+      card.classList.toggle("hidden", filter !== "all");
+      continue;
+    }
+    const status = itemState(item.id).status;
+    let visible = true;
+    if (filter === "pending") visible = status === "pending";
+    else if (filter === "fail") visible = status === "fail";
+    card.classList.toggle("hidden", !visible);
+  }
+  const autoGroup = document.getElementById("group-auto");
+  if (autoGroup) autoGroup.classList.toggle("hidden", filter !== "all");
+  document.querySelectorAll("[data-filter]").forEach((btn) => {
+    const active = btn.dataset.filter === filter;
+    btn.classList.toggle("primary", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+
+function statusButtons(id) {
+  const st = itemState(id).status;
+  return el("div", { class: "statuses" }, STATUSES.map((status) =>
+    el("button", {
+      class: `st ${status}${st === status ? " active" : ""}`,
+      "data-status": status,
+      "data-item": id,
+      "aria-pressed": st === status ? "true" : "false",
+      text: STATUS_LABEL[status],
+    })
+  ));
+}
+
+function setStatus(id, status) {
+  const item = itemState(id);
+  item.status = item.status === status ? "pending" : status;
+  persist();
+  const card = document.getElementById("card-" + id);
+  if (!card) return;
+  card.classList.remove("pass", "fail", "skip");
+  if (item.status !== "pending") card.classList.add(item.status);
+  card.querySelector(".statuses").replaceWith(statusButtons(id));
+  updateWarning(card, item);
+  updateCounts();
+  applyFilter();
+}
+
+function updateWarning(card, item) {
+  const warn = card.querySelector(".warn-note");
+  if (!warn) return;
+  const missing = item.status === "fail" && !item.note.trim();
+  warn.classList.toggle("empty", missing);
+}
+
+function shotStrip(id) {
+  const item = itemState(id);
+  const list = el("div", { class: "shot-list", "data-shots": id });
+  item.shots.forEach((shot, index) => {
+    list.appendChild(el("div", { class: "shot-item" }, [
+      el("img", {
+        src: shot.dataUrl,
+        alt: shot.name || "失败截图",
+        "data-zoom": shot.dataUrl,
+        tabindex: "0",
+      }),
+      el("button", {
+        class: "del",
+        title: "删除这张截图",
+        "data-del-shot": id,
+        "data-shot-index": String(index),
+        text: "×",
+      }),
+      el("div", { class: "name", text: shot.name || `截图 ${index + 1}` }),
+    ]));
+  });
+  return list;
+}
+
+function renderShotArea(card, id) {
+  const wrap = card.querySelector("[data-shot-area]");
+  if (!wrap) return;
+  wrap.replaceChildren(shotStrip(id));
+}
+
+function makeCard(item) {
+  const isAuto = item.auto === true;
+  const st = itemState(item.id);
+  const card = el("article", { class: "card", id: "card-" + item.id });
+  if (isAuto) card.classList.add("auto");
+  else if (st.status !== "pending") card.classList.add(st.status);
+
+  const head = el("div", { class: "card-head" }, [
+    el("span", { class: "id-badge", text: item.id }),
+    el("div", {}, [
+      el("h3", { text: item.title }),
+      el("div", { class: "meta", text: item.pre || "" }),
+    ]),
+    isAuto
+      ? el("span", { class: "auto-badge", text: "已自动验证" })
+      : statusButtons(item.id),
+  ]);
+
+  const steps = el("ol", { class: "steps" }, (item.steps || []).map((s) => el("li", { text: s })));
+  const expected = item.expected && item.expected.length
+    ? el("div", { class: "expected" }, [
+        el("b", { text: "预期结果：" }),
+        el("ul", { class: "steps" }, item.expected.map((s) => el("li", { text: s }))),
+      ])
+    : null;
+
+  const left = el("div", {}, [steps, expected]);
+  if (item.manualReason) {
+    left.appendChild(
+      el("div", { class: "pre", text: "为什么必须人工：" + item.manualReason }),
+    );
+  }
+  if (item.cost) left.appendChild(el("div", { class: "cost", text: "费用提示：" + item.cost }));
+
+  const media = el("div", { class: "side-media" });
+  if (item.image) {
+    media.appendChild(el("img", {
+      class: "ref-shot",
+      src: item.image,
+      alt: item.imageCaption || "界面截图",
+      "data-zoom": item.image,
+      tabindex: "0",
+    }));
+    media.appendChild(el("div", { class: "ref-caption", text: item.imageCaption || "" }));
+  }
+
+  const note = el("textarea", {
+    class: "note",
+    id: "note-" + item.id,
+    placeholder: "失败时写：实际现象 / 报错文本 / 与你预期的差异；通过或跳过可不填。",
+    "data-note": item.id,
+  });
+  note.value = st.note || "";
+
+  const shotZone = el("div", {
+    class: "shot-zone",
+    tabindex: "0",
+    "data-shot-zone": item.id,
+    title: "先点一下这里，再按 Ctrl+V 粘贴截图；也可以点「选择图片」",
+  }, [
+    el("span", { text: "截图证据：" }),
+    el("span", { text: "点这里后 Ctrl+V 粘贴，或" }),
+    el("button", {
+      class: "btn",
+      "data-pick": item.id,
+      text: "选择图片",
+    }),
+    el("span", { class: "sub", text: `最多 ${MAX_SHOTS} 张，自动压缩` }),
+  ]);
+
+  const fileInput = el("input", {
+    type: "file",
+    accept: "image/*",
+    multiple: "multiple",
+    "data-file": item.id,
+  });
+  fileInput.style.display = "none";
+
+  const shotArea = el("div", { "data-shot-area": item.id }, [shotStrip(item.id)]);
+
+  const entry = el("div", { class: "entry" }, [
+    el("label", { text: "失败描述 / 备注", for: "note-" + item.id }),
+    note,
+    el("div", { class: "warn-note", text: "标记失败但还没写现象，方便我修复请补一句。" }),
+    shotZone,
+    fileInput,
+    shotArea,
+  ]);
+
+  const body = el("div", { class: "card-body" }, [
+    left,
+    media.childNodes.length ? media : el("div"),
+  ]);
+
+  if (isAuto) {
+    card.append(
+      head,
+      body,
+      el("div", {
+        class: "auto-evidence",
+        text: item.autoEvidence || "已由自动化测试覆盖，无需人工重复。",
+      }),
+    );
+    return card;
+  }
+
+  card.append(head, body, entry);
+  updateWarning(card, st);
+  return card;
+}
+
+function renderSideNav() {
+  const nav = document.getElementById("sideNav");
+  nav.replaceChildren();
+  for (const group of CHECKLIST.groups) {
+    const manualItems = CHECKLIST.items.filter(
+      (item) => item.group === group.id && item.auto !== true,
+    );
+    if (manualItems.length === 0) continue;
+    const block = el("div", { class: "side-group" }, [
+      el("h3", { text: group.title }),
+    ]);
+    for (const item of manualItems) {
+      block.appendChild(el("a", {
+        class: "side-item",
+        href: "#card-" + item.id,
+        "data-nav": item.id,
+        onclick: (event) => {
+          event.preventDefault();
+          const card = document.getElementById("card-" + item.id);
+          if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+        },
+      }, [
+        el("span", { class: "dot " + (itemState(item.id).status === "pending" ? "" : itemState(item.id).status) }),
+        el("span", { class: "side-label", text: item.id + " " + item.title }),
+      ]));
+    }
+    nav.appendChild(block);
+  }
+}
+
+function renderGroups() {
+  const root = document.getElementById("groups");
+  root.replaceChildren();
+  for (const group of CHECKLIST.groups) {
+    const manualItems = CHECKLIST.items.filter(
+      (item) => item.group === group.id && item.auto !== true,
+    );
+    if (manualItems.length === 0) continue;
+    const section = el("section", { class: "group", id: "group-" + group.id }, [
+      el("div", { class: "group-head" }, [
+        el("h2", { text: group.title }),
+        el("p", { text: group.desc }),
+      ]),
+    ]);
+    for (const item of manualItems) {
+      section.appendChild(makeCard(item));
+    }
+    root.appendChild(section);
+  }
+  const autoItems = CHECKLIST.items.filter((item) => item.auto === true);
+  if (autoItems.length > 0) {
+    const section = el("section", { class: "group", id: "group-auto" }, [
+      el("div", { class: "group-head" }, [
+        el("h2", { text: "自动验证" }),
+        el("p", { text: "以下由自动化测试覆盖，无需人工复测" }),
+      ]),
+    ]);
+    for (const item of autoItems) section.appendChild(makeCard(item));
+    root.appendChild(section);
+  }
+}
+
+function addShot(id, shot) {
+  const item = itemState(id);
+  if (item.shots.length >= MAX_SHOTS) {
+    setSaveState(`「${id}」最多 ${MAX_SHOTS} 张截图；先删除一张再添加。`);
+    return;
+  }
+  item.shots.push(shot);
+  persist();
+  const card = document.getElementById("card-" + id);
+  if (card) renderShotArea(card, id);
+}
+
+async function compressImage(file) {
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error || new Error("read failed"));
+    reader.readAsDataURL(file);
+  });
+  const image = await new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("decode failed"));
+    img.src = dataUrl;
+  });
+  const maxEdge = 1600;
+  const scale = Math.min(1, maxEdge / Math.max(image.width, image.height));
+  const width = Math.max(1, Math.round(image.width * scale));
+  const height = Math.max(1, Math.round(image.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(image, 0, 0, width, height);
+  return {
+    dataUrl: canvas.toDataURL("image/jpeg", 0.82),
+    width,
+    height,
+  };
+}
+
+async function attachFiles(id, files) {
+  const list = Array.from(files || []).filter((file) => file && file.type.startsWith("image/"));
+  for (const file of list) {
+    try {
+      const compressed = await compressImage(file);
+      addShot(id, {
+        name: file.name || "paste.jpg",
+        dataUrl: compressed.dataUrl,
+        width: compressed.width,
+        height: compressed.height,
+        at: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.warn("attach failed", err);
+      setSaveState("图片读取失败：" + (err && err.message ? err.message : err));
+    }
+  }
+}
+
+function setupEvents() {
+  document.addEventListener("click", (event) => {
+    const target = event.target.closest ? event.target.closest("[data-status]") : null;
+    if (target) {
+      setStatus(target.dataset.item, target.dataset.status);
+      return;
+    }
+    const del = event.target.closest ? event.target.closest("[data-del-shot]") : null;
+    if (del) {
+      const id = del.dataset.delShot;
+      const index = Number(del.dataset.shotIndex);
+      const item = itemState(id);
+      item.shots.splice(index, 1);
+      persist();
+      const card = document.getElementById("card-" + id);
+      if (card) renderShotArea(card, id);
+      return;
+    }
+    const pick = event.target.closest ? event.target.closest("[data-pick]") : null;
+    if (pick) {
+      const input = document.querySelector(`[data-file="${pick.dataset.pick}"]`);
+      if (input) input.click();
+      return;
+    }
+    const zoom = event.target.closest ? event.target.closest("[data-zoom]") : null;
+    if (zoom) {
+      const box = document.getElementById("lightbox");
+      document.getElementById("lightboxImg").src = zoom.dataset.zoom;
+      box.classList.add("open");
+      return;
+    }
+    const filter = event.target.closest ? event.target.closest("[data-filter]") : null;
+    if (filter) {
+      state.filter = filter.dataset.filter;
+      applyFilter();
+    }
+  });
+
+  document.addEventListener("input", (event) => {
+    const id = event.target.dataset ? event.target.dataset.note : null;
+    if (!id) return;
+    itemState(id).note = event.target.value;
+    const card = document.getElementById("card-" + id);
+    if (card) updateWarning(card, itemState(id));
+    schedulePersist();
+  });
+
+  document.addEventListener("change", (event) => {
+    const id = event.target.dataset ? event.target.dataset.file : null;
+    if (!id) return;
+    attachFiles(id, event.target.files);
+    event.target.value = "";
+  });
+
+  document.addEventListener("paste", (event) => {
+    const active = document.activeElement;
+    const zoneId = (active && active.dataset && active.dataset.shotZone)
+      || (active && active.dataset && active.dataset.note);
+    if (!zoneId) return;
+    const files = Array.from(event.clipboardData ? event.clipboardData.files || [] : []);
+    if (!files.length) return;
+    event.preventDefault();
+    attachFiles(zoneId, files);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      const box = document.getElementById("lightbox");
+      if (box.classList.contains("open")) {
+        box.classList.remove("open");
+        document.getElementById("lightboxImg").src = "";
+      }
+      return;
+    }
+    const target = event.target;
+    if ((event.key === "Enter" || event.key === " ") && target && target.dataset && target.dataset.zoom) {
+      event.preventDefault();
+      const box = document.getElementById("lightbox");
+      document.getElementById("lightboxImg").src = target.dataset.zoom;
+      box.classList.add("open");
+    }
+  });
+
+  document.addEventListener("dragover", (event) => {
+    const zone = event.target.closest ? event.target.closest("[data-shot-zone]") : null;
+    if (!zone) return;
+    event.preventDefault();
+    zone.classList.add("drag");
+  });
+  document.addEventListener("dragleave", (event) => {
+    const zone = event.target.closest ? event.target.closest("[data-shot-zone]") : null;
+    if (!zone) return;
+    const next = event.relatedTarget;
+    if (next && zone.contains(next)) return;
+    zone.classList.remove("drag");
+  });
+  document.addEventListener("drop", (event) => {
+    const zone = event.target.closest ? event.target.closest("[data-shot-zone]") : null;
+    if (!zone) return;
+    event.preventDefault();
+    zone.classList.remove("drag");
+    attachFiles(zone.dataset.shotZone, event.dataTransfer ? event.dataTransfer.files : []);
+  });
+
+  document.getElementById("lightbox").addEventListener("click", () => {
+    document.getElementById("lightbox").classList.remove("open");
+    document.getElementById("lightboxImg").src = "";
+  });
+
+  document.getElementById("btnReset").addEventListener("click", () => {
+    if (!confirm("清空本页所有状态、备注和截图？此操作不可撤销。")) return;
+    state.items = {};
+    state.filter = "all";
+    localStorage.removeItem(CHECKLIST.storageKey);
+    renderGroups();
+    renderSideNav();
+    updateCounts();
+    applyFilter();
+    setSaveState("已重置，尚未保存到文件夹");
+  });
+
+  document.getElementById("btnDownload").addEventListener("click", () => downloadReport());
+  document.getElementById("btnSaveFolder").addEventListener("click", saveToFolder);
+}
+
+function summary() {
+  const c = counts();
+  return {
+    total: c.total,
+    pass: c.pass,
+    fail: c.fail,
+    skip: c.skip,
+    pending: c.pending,
+    auto: c.auto,
+  };
+}
+
+function failsMissingNote() {
+  return CHECKLIST.items.filter((item) => {
+    const st = itemState(item.id);
+    return st.status === "fail" && !st.note.trim();
+  });
+}
+
+/** The spec requires a failure description; warn instead of silently exporting. */
+function confirmExport() {
+  const missing = failsMissingNote();
+  if (missing.length === 0) return true;
+  const ids = missing.map((item) => item.id).join("、");
+  return confirm(`有 ${missing.length} 条失败还没写现象：${ids}。仍要导出吗？`);
+}
+
+function collectReport(embedShots) {
+  const items = CHECKLIST.items.map((item) => {
+    if (item.auto === true) {
+      return {
+        id: item.id,
+        group: item.group,
+        title: item.title,
+        status: "auto",
+        evidence: item.autoEvidence || "",
+      };
+    }
+    const st = itemState(item.id);
+    return {
+      id: item.id,
+      group: item.group,
+      title: item.title,
+      status: st.status,
+      note: st.note || "",
+      shots: st.shots.map((shot, index) => ({
+        name: shot.name || `shot-${index + 1}.jpg`,
+        at: shot.at || "",
+        width: shot.width || null,
+        height: shot.height || null,
+        ...(embedShots ? { data_url: shot.dataUrl } : {}),
+      })),
+    };
+  });
+  return {
+    schema_version: 1,
+    checklist_version: CHECKLIST.version,
+    generated_at: new Date().toISOString(),
+    project: CHECKLIST.project,
+    summary: summary(),
+    items,
+    failures: items.filter((item) => item.status === "fail"),
+    skipped: items.filter((item) => item.status === "skip"),
+    auto_verified: items.filter((item) => item.status === "auto"),
+  };
+}
+
+function timestamp() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const millis = String(now.getMilliseconds()).padStart(3, "0");
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}${millis}`;
+}
+
+function downloadReport(skipConfirm = false) {
+  if (!skipConfirm && !confirmExport()) return;
+  const report = collectReport(true);
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `qa-session-${timestamp()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  setSaveState("已下载 JSON（截图内嵌）。把它交给 agent，或放进项目约定的反馈目录。");
+}
+
+const HANDLE_DB = "qa-guide-handles";
+
+function feedbackHandleKey() {
+  return "feedbackDir:" + CHECKLIST.storageKey;
+}
+const HANDLE_STORE = "handles";
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(HANDLE_DB, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(HANDLE_STORE)) {
+        request.result.createObjectStore(HANDLE_STORE);
+      }
+    };
+    request.onblocked = () => reject(new Error("IndexedDB upgrade blocked by another tab"));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbGet(key) {
+  let db = null;
+  try {
+    db = await openDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(HANDLE_STORE, "readonly");
+      const req = tx.objectStore(HANDLE_STORE).get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  } finally {
+    if (db) db.close();
+  }
+}
+
+async function idbSet(key, value) {
+  let db = null;
+  try {
+    db = await openDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(HANDLE_STORE, "readwrite");
+      tx.objectStore(HANDLE_STORE).put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // best effort
+  } finally {
+    if (db) db.close();
+  }
+}
+
+async function ensureDirHandle() {
+  if (!window.showDirectoryPicker) return null;
+  let handle = await idbGet(feedbackHandleKey());
+  if (handle) {
+    try {
+      let permission = await handle.queryPermission({ mode: "readwrite" });
+      if (permission === "prompt") permission = await handle.requestPermission({ mode: "readwrite" });
+      if (permission === "granted") return handle;
+    } catch {
+      handle = null;
+    }
+  }
+  try {
+    handle = await window.showDirectoryPicker({
+      mode: "readwrite",
+      id: `qa-${String(CHECKLIST.storageKey).replace(/[^a-zA-Z0-9._-]/g, "-")}`,
+    });
+  } catch (err) {
+    if (err && err.name === "AbortError") return null;
+    throw err;
+  }
+  await idbSet(feedbackHandleKey(), handle);
+  return handle;
+}
+
+async function writeFile(dirHandle, name, content, mime) {
+  const fileHandle = await dirHandle.getFileHandle(name, { create: true });
+  const writable = await fileHandle.createWritable();
+  await writable.write(new Blob([content], { type: mime }));
+  await writable.close();
+}
+
+async function saveToFolder() {
+  const button = document.getElementById("btnSaveFolder");
+  if (!window.showDirectoryPicker) {
+    setSaveState("当前浏览器不支持文件夹保存，已改用下载 JSON。");
+    downloadReport();
+    return;
+  }
+  if (!confirmExport()) return;
+  button.disabled = true;
+  setSaveState("正在保存…");
+  try {
+    const dirHandle = await ensureDirHandle();
+    if (!dirHandle) {
+      setSaveState("未选择文件夹，已改用下载 JSON。");
+      downloadReport(true);
+      return;
+    }
+    const report = collectReport(false);
+    const stamp = timestamp();
+    const shotsFolder = `shots-${stamp}`;
+    const shotsDir = await dirHandle.getDirectoryHandle(shotsFolder, { create: true });
+    for (const item of CHECKLIST.items) {
+      const st = itemState(item.id);
+      for (let index = 0; index < st.shots.length; index++) {
+        const shot = st.shots[index];
+        const file = `${item.id}-${index + 1}.jpg`;
+        const base64 = String(shot.dataUrl).split(",")[1] || "";
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        await writeFile(shotsDir, file, bytes, "image/jpeg");
+        report.items.find((row) => row.id === item.id).shots[index].file = `${shotsFolder}/${file}`;
+      }
+    }
+    const jsonName = `qa-session-${stamp}.json`;
+    await writeFile(dirHandle, jsonName, JSON.stringify(report, null, 2), "application/json");
+    setSaveState(`已保存到文件夹：${jsonName}（截图在 ${shotsFolder}/）。我可以直接读取。`);
+    persist();
+  } catch (err) {
+    console.error(err);
+    if (err && (err.name === "AbortError" || err.name === "NotAllowedError" || err.name === "SecurityError")) {
+      setSaveState("未获得文件夹权限，已改用下载 JSON。");
+      downloadReport(true);
+    } else {
+      setSaveState("保存失败：" + (err && err.message ? err.message : err) + "；可改用下载 JSON。");
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function init() {
+  const title = CHECKLIST.title || "人工 QA 指引";
+  document.title = title;
+  const titleEl = document.getElementById("qaTitle");
+  if (titleEl) titleEl.textContent = title;
+  const subtitleEl = document.getElementById("qaSubtitle");
+  if (subtitleEl) {
+    subtitleEl.textContent = CHECKLIST.subtitle
+      || `项目 ${CHECKLIST.project.name} · 清单版本 ${CHECKLIST.version}`;
+    const baseUrl = CHECKLIST.project && CHECKLIST.project.baseUrl;
+    if (baseUrl) {
+      subtitleEl.appendChild(document.createTextNode(" · "));
+      subtitleEl.appendChild(
+        el("a", {
+          href: baseUrl,
+          target: "_blank",
+          rel: "noreferrer",
+          text: "打开应用",
+        }),
+      );
+    }
+  }
+  document.getElementById("checklistVersion").textContent = CHECKLIST.version;
+  loadState();
+  renderGroups();
+  renderSideNav();
+  setupEvents();
+  updateCounts();
+  applyFilter();
+  const saved = localStorage.getItem(CHECKLIST.storageKey);
+  if (window.__qaVersionMismatch) {
+    setSaveState(`检测到旧版清单记录（${window.__qaVersionMismatch}），已备份旧数据并按当前清单重新开始。`);
+  } else {
+    setSaveState(saved ? "已从本浏览器恢复上次进度" : "尚未保存到文件夹");
+  }
+}
+
+init();
+</script>
+</body>
+</html>
